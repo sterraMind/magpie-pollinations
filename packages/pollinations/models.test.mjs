@@ -89,7 +89,7 @@ describe("configModels", () => {
     expect(models["acme/embeddings"]).toBeUndefined()
   })
 
-  test("limit、modalities、reasoning、tool_call、free 映射正确", () => {
+  test("limit、modalities、reasoning、tool_call 映射正确", () => {
     const row = configModels(catalog)["openai/gpt-5.4-nano"]
     expect(row.name).toBe("GPT-5.4 Nano")
     expect(row.limit).toEqual({ context: 400000, output: 32000 })
@@ -97,7 +97,6 @@ describe("configModels", () => {
     expect(row.modalities.output).toEqual(["text"])
     expect(row.reasoning).toBe(true)
     expect(row.tool_call).toBe(true)
-    expect(row.free).toBe(true)
   })
 
   test("缺失 max_completion_tokens 时 output 回退到 context 的四分之一", () => {
@@ -124,9 +123,32 @@ describe("configModels", () => {
     expect(row.cost.cache.read).toBe(0)
   })
 
-  test("paid_only 不确定时 free 为 false", () => {
+  test("计价非 0 时 free 为 false，与 paid_only 无关", () => {
+    // 上游目录里 nano 的 paid_only 是 false，但只要会扣 Pollen 就不标免费。
+    expect(configModels([nano])["openai/gpt-5.4-nano"].free).toBe(false)
     expect(configModels([{ ...nano, paid_only: true }])["openai/gpt-5.4-nano"].free).toBe(false)
     expect(configModels([{ ...nano, paid_only: undefined }])["openai/gpt-5.4-nano"].free).toBe(false)
+  })
+
+  test("文本计价三项全为 0 时 free 为 true", () => {
+    const zeroPriced = {
+      ...nano,
+      pricing: { currency: "pollen", promptTextTokens: "0", completionTextTokens: "0", promptCachedTokens: "0" },
+    }
+    expect(configModels([zeroPriced])["openai/gpt-5.4-nano"].free).toBe(true)
+  })
+
+  test("只有缓存计价非 0 也算消耗 Pollen，free 为 false", () => {
+    const cacheOnly = {
+      ...nano,
+      pricing: { currency: "pollen", promptTextTokens: "0", completionTextTokens: "0", promptCachedTokens: "0.000000015" },
+    }
+    expect(configModels([cacheOnly])["openai/gpt-5.4-nano"].free).toBe(false)
+  })
+
+  test("没有 pricing 对象时 free 为 false（无法断定零计价）", () => {
+    expect(configModels([{ ...nano, pricing: undefined }])["openai/gpt-5.4-nano"].free).toBe(false)
+    expect(configModels([{ ...nano, pricing: null }])["openai/gpt-5.4-nano"].free).toBe(false)
   })
 
   test("非数组输入返回空对象", () => {
@@ -171,9 +193,20 @@ describe("runtimeModels", () => {
     expect(() => runtimeModels(catalog, PROVIDER, BASE_URL)).not.toThrow()
     expect(models["openai/gpt-5.4-nano"].cost.input).toBe(0.15)
     expect(models["openai/gpt-5.4-nano"].limit).toEqual({ context: 400000, output: 32000 })
-    expect(models["openai/gpt-5.4-nano"].free).toBe(true)
+    // nano 会扣 Pollen，所以不再标免费。
+    expect(models["openai/gpt-5.4-nano"].free).toBe(false)
     expect(models["acme/free-chat"].cost.input).toBe(0)
     expect(models["acme/free-chat"].free).toBe(false)
+  })
+
+  test("运行时零计价模型 free 为 true，与 config 一致", () => {
+    const zeroPriced = {
+      ...nano,
+      pricing: { currency: "pollen", promptTextTokens: "0", completionTextTokens: "0", promptCachedTokens: "0" },
+    }
+    const models = runtimeModels([zeroPriced], PROVIDER, BASE_URL)
+    expect(models["openai/gpt-5.4-nano"].free).toBe(true)
+    expect(models["openai/gpt-5.4-nano"].cost.input).toBe(0)
   })
 })
 

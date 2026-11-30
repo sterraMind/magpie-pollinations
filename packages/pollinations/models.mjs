@@ -77,11 +77,17 @@ function isToolCall(model) {
 }
 
 /**
- * paid_only 只说明上游「是否需要付费」，不等于 Magpie 面向用户的免费标记。
- * 只有明确 paid_only === false 才置 free:true；缺失、true 或非布尔值一律 free:false。
+ * 对用户来说，「免费」应该表示「调用它不消耗 Pollen」。
+ * 因此只看 pricing：文本输入、文本输出、缓存读三项计价全部为 0 才算免费，
+ * 任一项非 0 都说明会扣 Pollen，置 free:false。
+ * paid_only 不参与判定：它只说明能否用 Quest 余额支付，与是否消耗 Pollen 无关。
+ * 没有 pricing 对象（连计价字段都缺失）时置 free:false，因为我们无法断定它是零计价。
  */
 function isFree(model) {
-  return model.paid_only === false
+  const p = model && typeof model.pricing === "object" && model.pricing !== null ? model.pricing : null
+  if (!p) return false
+  const cost = toCost(p)
+  return cost.input === 0 && cost.output === 0 && cost.cache_read === 0
 }
 
 function configRow(model) {

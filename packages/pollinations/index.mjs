@@ -16,6 +16,9 @@ export const ID = "pollinations"
 // the sign-in to this plugin; it is not a secret and cannot spend Pollen.
 const APP_CLIENT_ID = "pk_QPDopXO7XzKugYVr"
 const DEVICE_SCOPE = "profile usage"
+// /account/usage is paged; how many rows per page and how many pages we walk at most.
+const CALLS_PAGE = 100
+const CALLS_PAGES = 10
 
 const text = (v) => (typeof v === "string" ? v.trim() : "")
 const isObject = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v)
@@ -104,8 +107,10 @@ async function deviceAuthorize(_inputs, { signal } = {}) {
       }
       const access = text(body?.access_token) || text(body?.sk)
       if (res.ok && access) {
-        // Validate that the exchanged key is real before storing it. The key
-        // is an sk_ secret; a failed check is not saved.
+        // Validate the exchanged key before storing it, then read the account
+        // identity so the stored label says who is signed in (a GitHub
+        // username), not the throwaway per-login device key name. Without a
+        // profile permission the label falls back to the key's name.
         let accountId = ""
         try {
           const info = await apiGet("/account/key", { key: access, signal })
@@ -117,6 +122,16 @@ async function deviceAuthorize(_inputs, { signal } = {}) {
           if (error?.name === "AbortError") throw error
           // A key without account permission still validates as a secret;
           // continue without an account name.
+        }
+        try {
+          const profile = await apiGet("/account/profile", { key: access, signal })
+          if (profile.ok && isObject(profile.data)) {
+            const who = text(profile.data.githubUsername) || text(profile.data.email) || text(profile.data.name)
+            if (who) accountId = who
+          }
+        } catch (error) {
+          if (error?.name === "AbortError") throw error
+          // Keep the key name as the label when the profile is unavailable.
         }
         return { type: "success", access, refresh: "", expires: 0, ...(accountId ? { accountId } : {}), source: "device" }
       }
@@ -196,26 +211,44 @@ export const PollinationsPlugin = async () => {
       async calls(getAuth, provider, { since, signal } = {}) {
         const key = keyOf(await getAuth())
         if (!key) return { calls: [] }
-        const params = new URLSearchParams({ limit: "100" })
-        const res = await apiGet(`/account/usage?${params.toString()}`, { key, signal })
-        if (!res.ok) return { calls: [] }
-        const rows = Array.isArray(res.data?.usage) ? res.data.usage : []
+        // Walk /account/usage backwards with its before_event_id cursor until we
+        // pass `since` or run out of pages, so older records still reach magpie's
+        // usage ledger. Capped at CALLS_PAGES pages to bound the fetch.
         const sinceMs = Number(since) || 0
         const calls = []
-        for (const row of rows) {
-          const t = Date.parse(row.timestamp)
-          const rid = text(row.id) || text(row.event_id) || (Number.isFinite(t) ? `${t}:${text(row.model)}:${text(row.api_key)}` : "")
-          if (!rid || !Number.isFinite(t) || t <= sinceMs) continue
-          calls.push({
-            rid,
-            t,
-            model: text(row.model),
-            in: Number(row.input_text_tokens) || 0,
-            out: Number(row.output_text_tokens) || 0,
-            cache_read: Number(row.input_cached_tokens) || 0,
-            cache_write: 0,
-            ...(Number.isFinite(Number(row.cost_usd)) ? { cost: Number(row.cost_usd) } : {}),
-          })
+        const seen = new Set()
+        let cursor = ""
+        for (let page = 0; page < CALLS_PAGES; page++) {
+          const params = new URLSearchParams({ limit: String(CALLS_PAGE) })
+          if (cursor) params.set("before_event_id", cursor)
+          const res = await apiGet(`/account/usage?${params.toString()}`, { key, signal })
+          if (!res.ok) break
+          const rows = Array.isArray(res.data?.usage) ? res.data.usage : []
+          if (!rows.length) break
+          let oldest = ""
+          let reached = false
+          for (const row of rows) {
+            const t = Date.parse(row.timestamp)
+            const id = text(row.id) || text(row.event_id) || (Number.isFinite(t) ? `${t}:${text(row.model)}:${text(row.api_key)}` : "")
+            if (id) oldest = id
+            const rid = id
+            if (!rid || !Number.isFinite(t) || t <= sinceMs || seen.has(rid)) continue
+            seen.add(rid)
+            calls.push({
+              rid,
+              t,
+              model: text(row.model),
+              in: Number(row.input_text_tokens) || 0,
+              out: Number(row.output_text_tokens) || 0,
+              cache_read: Number(row.input_cached_tokens) || 0,
+              cache_write: 0,
+              ...(Number.isFinite(Number(row.cost_usd)) ? { cost: Number(row.cost_usd) } : {}),
+            })
+            if (sinceMs && t < sinceMs) reached = true
+          }
+          // Stop when this page is older than what magpie last recorded.
+          if (reached || !oldest || oldest === cursor) break
+          cursor = oldest
         }
         return { calls }
       },

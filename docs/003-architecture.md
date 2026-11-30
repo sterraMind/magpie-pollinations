@@ -1,8 +1,8 @@
 # magpie-pollination 项目架构与接口契约
 
-版本：0.1.0
-日期：2026-11-17
-状态：开发中
+版本：0.3.2
+日期：2026-11-27
+状态：已发布
 
 ## 目标
 
@@ -104,6 +104,8 @@ export function runtimeModels(catalog, provider, baseURL)
 
 `limit` 换算：`context_length` → `context`；`max_completion_tokens` → `output`，缺失时回退到 `context_length` 的四分之一。
 
+`free` 判定（`isFree`）：按"调用是否消耗 Pollen"判定，即把 `pricing` 走一遍 `toCost`，输入、输出、缓存三项**全为 0** 才置 `free:true`；任一项非 0 就 `free:false`。不使用上游的 `paid_only` 字段——它只说明"能否用 Quest 余额支付"（Quest 余额付不了 paid 专属模型），与"是否扣费"是两件事。缺少 `pricing` 对象时也置 `free:false`，因为无法断定它是零计价。这样 magpie 里只有真正不消耗 Pollen 的模型（上游多为 `community/*` 自托管模型）才带"免费"徽标，会扣 Pollen 的模型（如 GPT-5.4 Nano）不带。
+
 ### usage.mjs（余额与用量映射）
 
 ```js
@@ -150,7 +152,7 @@ export const PollinationsPlugin = async ({ client } = {}) => ({
 关键约束（来自 Magpie 宿主）：
 
 - `auth.loader` 返回值只能有 `baseURL`、`apiKey`、`headers`、`fetch` 四个字段。
-- `authorize()` 必须返回 `{ url, instructions, method:"code"|"auto", opened?, callback }`；`callback(code)` 必须返回 `{ type:"success", access, refresh, expires, accountId? }` 或 `{ type:"failed", error }`。
+- `authorize()` 必须返回 `{ url, instructions, method:"code"|"auto", opened?, callback }`；`callback(code)` 必须返回 `{ type:"success", access, refresh, expires, accountId? }` 或 `{ type:"failed", error }`。`accountId` 决定 Magpie 界面显示的登录账号名：本插件先读 `/account/profile` 取 GitHub 用户名（退而取邮箱、昵称），Profile 不可用时退回 `/account/key` 的密钥名。不要直接用密钥名——每次设备码登录都会签发一个随机名的新设备密钥（`Device <随机码>`），把密钥名当账号会让界面里"账号"每次重登都变，看起来像换了号，其实还是同一个 GitHub 账号。
 - `provider.models` 钩子存在的条件是 `hooks.provider.id === auth.provider`。
 - 模型 ID 含斜杠时，Magpie 会把它当命名空间处理；参考 `packages/nous` 的做法，运行时行的 `api.id` 保留完整 ID。
 

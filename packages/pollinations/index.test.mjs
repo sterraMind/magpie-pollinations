@@ -130,4 +130,25 @@ describe("PollinationsPlugin", () => {
     expect(result.calls[0].in).toBe(10)
     expect(result.calls[0].cost).toBe(0.01)
   })
+
+  it("calls() follows the before_event_id cursor across pages", async () => {
+    const seenUrls = []
+    handler = (url) => {
+      seenUrls.push(url)
+      if (url.includes("before_event_id")) {
+        return json({ usage: [
+          { id: "e2", timestamp: "2026-11-15T10:00:00Z", model: "openai/gpt-5.4-nano", input_text_tokens: 5, output_text_tokens: 6, cost_usd: 0.02 },
+        ] })
+      }
+      return json({ usage: [
+        { id: "e1", timestamp: "2026-11-16T10:00:00Z", model: "openai/gpt-5.4-nano", input_text_tokens: 10, output_text_tokens: 20, cost_usd: 0.01 },
+      ] })
+    }
+    const plugin = await PollinationsPlugin()
+    const result = await plugin.auth.calls(async () => ({ type: "api", key: "sk-test" }), {}, { since: 0 })
+    // Page 1 (e1) then page 2 via cursor (e2); both reach the ledger.
+    expect(seenUrls.some((u) => u.includes("before_event_id=e1"))).toBe(true)
+    expect(result.calls.map((c) => c.rid)).toEqual(["e1", "e2"])
+    expect(result.calls[1].cost).toBe(0.02)
+  })
 })
