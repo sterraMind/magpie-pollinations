@@ -1,6 +1,6 @@
 {
   "name": "@sterra-mind/magpie-pollinations",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "Pollinations provider for OpenCode and magpie: secret key or device-code sign-in, live OpenAI-compatible models, and Pollen wallet balance",
   "type": "module",
   "main": "./opencode.mjs",
@@ -8,8 +8,8 @@
   "files": ["index.mjs", "api.mjs", "models.mjs", "usage.mjs", "opencode.mjs", "opencode2.mjs", "README.md", "LICENSE"],
   "keywords": ["opencode", "opencode-plugin", "magpie", "pollinations", "pollen", "openai-compatible", "auth"],
   "license": "MIT",
-  "repository": { "type": "git", "url": "git+https://github.com/sterraMind/magpie-pollinations", "directory": "packages/pollinations" },
-  "scripts": { "test": "bun test" },
+  "repository": { "type": "git", "url": "git+https://github.com/sterraMind/magpie-pollinations" },
+  "scripts": { "test": "bun test ./api.test.mjs ./index.test.mjs ./models.test.mjs ./usage.test.mjs" },
   "publishConfig": { "access": "public" },
   "magpie": { "icon": "https://pollinations.ai/favicon.ico" }
 }
