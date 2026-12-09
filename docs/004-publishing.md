@@ -1,8 +1,8 @@
 # 社区插件发布流程与权限现状（magpie-pollination）
 
-版本：0.2.0
-日期：2026-11-19
-状态：已发布（2026-11-19 直发 npm + GitHub 源码仓库；社区仓库 registry 条目仍待维护者加入，见第七节）
+版本：0.3.0
+日期：2026-12-09
+状态：已发布（npm 包 0.3.1 为 latest，0.4.0-beta.1 为 beta；GitHub 源码仓库公开；可信发布 OIDC 已验证可用）
 适用包：`@sterra-mind/magpie-pollinations`（2026-11-19 已发布，见文末发布记录）
 
 ## 1. 核对范围与结论
@@ -293,3 +293,29 @@ MAGPIE=/path/to/magpie scripts/try.sh pollinations
 4. 验收：`npm view @sterra-mind/magpie-pollinations` 元数据正确；本机 magpie 执行 `plugin remove`（本地路径版）+ `plugin add @sterra-mind/magpie-pollinations@0.3.0`，加载 159 个模型、登录状态（Device JJ4S7R7P）保留，验收通过。
 5. 备注：npm 在首次发布时自动生成了一个 `0.0.0-stage` 占位版本（npm 新版注册表的暂存发布机制），`latest` 标签指向 `0.3.0`，不影响 `magpie plugin add`（取 latest）。
 6. 遗留：社区仓库 `registry.json` 条目（见本节上文与 006 文档）待向 magpie-community/plugins 提 PR 时由有权限的维护者加入；届时若社区要求改用 `@magpie-community` scope，需要另行发布对应包名。
+
+## 版本发布方案（2026-12-09 起）
+
+发布走 `.github/workflows/publish.yml`，由推送到 main 且改动 `package.json` 触发，也可手动 workflow_dispatch。
+
+### 分发标签
+
+| 版本形态 | 例子 | npm dist-tag | 安装命令 |
+| --- | --- | --- | --- |
+| 测试版（含连字符） | `0.4.0-beta.1` | `beta` | `magpie plugin add @sterra-mind/magpie-pollinations@beta` |
+| 正式版（不含连字符） | `0.4.0` | `latest` | `magpie plugin add @sterra-mind/magpie-pollinations` |
+
+工作流按版本号是否含 `-` 自动计算 dist-tag，因此 `latest` 始终指向最新的正式版，测试版不会覆盖它。
+
+### 发布步骤
+
+1. 改 `package.json` 的 `version`，改 `CHANGELOG.md`，跑 `bun run test`。
+2. 测试版：把版本写成 `X.Y.Z-beta.N`，提交推送，工作流发布到 `beta` 标签。
+3. 用户验收测试版无问题后：把版本改成 `X.Y.Z`（去掉预发布后缀），提交推送，工作流发布到 `latest` 标签。
+4. 工作流先执行 `npm view` 判重，已发布的版本不会被重复发布，重复推送是安全的。
+
+### 信任与来源
+
+- 发布使用 npm 可信发布（OIDC），工作流带 `id-token: write`；npm 会自动生成 provenance 来源声明（公共仓库加公共包），无需 `--provenance` 参数。
+- `NPM_TOKEN` 仓库密钥只作后备，正常路径走 OIDC。
+- 2026-12-09 实测：run 48242561611 成功发布 `0.4.0-beta.1`，npm notice 打印 "Signed provenance statement with source and build information from GitHub Actions"，说明可信发布链路可用。
