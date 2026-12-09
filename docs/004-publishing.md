@@ -1,6 +1,6 @@
 # 社区插件发布流程与权限现状（magpie-pollination）
 
-版本：0.3.0
+版本：0.3.1
 日期：2026-12-09
 状态：已发布（npm 包 0.3.1 为 latest，0.4.0-beta.1 为 beta；GitHub 源码仓库公开；可信发布 OIDC 已验证可用）
 适用包：`@sterra-mind/magpie-pollinations`（2026-11-19 已发布，见文末发布记录）
@@ -319,3 +319,14 @@ MAGPIE=/path/to/magpie scripts/try.sh pollinations
 - 发布使用 npm 可信发布（OIDC），工作流带 `id-token: write`；npm 会自动生成 provenance 来源声明（公共仓库加公共包），无需 `--provenance` 参数。
 - `NPM_TOKEN` 仓库密钥只作后备，正常路径走 OIDC。
 - 2026-12-09 实测：run 48242561611 成功发布 `0.4.0-beta.1`，npm notice 打印 "Signed provenance statement with source and build information from GitHub Actions"，说明可信发布链路可用。
+
+## 缺失价格的处理依据（2026-12-09 调研）
+
+上游 Pollinations 的 `/models` 目录里，部分模型的 `pricing` 对象只有 `currency: "pollen"`，没有任何计价字段（2026-12-09 统计 307 个对话模型中有 12 个）。官方 OpenAPI 没有把 pricing 定义成必有结构，缺字段即「上游未声明价格」。
+
+参照对象的做法：
+
+- opencode-pollinations-plugin（fkom13，`src/tools/pollinations/shared.ts` 的 `numericCatalogPrice`）：缺失或非数值的价格一律返回 `undefined`，从不把缺失价格当 0；它的免费判定不基于 pricing，而基于旧版免费模型清单与 `paid_only` 徽标。
+- magpie 社区插件：devin 只在厂商明确列出免费 id 时才写 `free: true`，价格缺失时 cost 字段干脆不写；qoder 读上游 `is_free` 字段；catpaw 用显式的限时免费标记；commandcode 用白名单。
+
+结论：本插件 0.4.0-beta.2 起的行为（缺失计价字段 → `free: false`，只有输入、输出、缓存三项计价都明确为 0 才标免费）与上述所有参照一致，是最保守、不误导用户的处理方式。
