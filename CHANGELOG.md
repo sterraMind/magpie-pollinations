@@ -4,8 +4,8 @@ One entry per version, newest first.
 
 ## 0.4.0 - 2026-12-09
 
-Stable release promoted from 0.4.0-beta.2 after user testing; published under the
-`latest` dist-tag. Same content as beta.2.
+Promoted from 0.4.0-beta.2 after a day of use with no problems. Published under
+the `latest` dist-tag; identical code to 0.4.0-beta.2.
 
 ## 0.4.0-beta.2 - 2026-12-09
 
