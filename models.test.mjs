@@ -151,6 +151,15 @@ describe("configModels", () => {
     expect(configModels([{ ...nano, pricing: null }])["openai/gpt-5.4-nano"].free).toBe(false)
   })
 
+  test("pricing 只有 currency 没有任何计价字段时 free 为 false（上游未给出价格）", () => {
+    // 上游真实形态：{ currency: "pollen" }，2026-12-09 统计 307 个对话模型里有 12 个长这样。
+    const currencyOnly = { ...nano, pricing: { currency: "pollen" } }
+    expect(configModels([currencyOnly])["openai/gpt-5.4-nano"].free).toBe(false)
+    // 缺部分计价字段同样不算免费。
+    const partial = { ...nano, pricing: { currency: "pollen", promptTextTokens: "0" } }
+    expect(configModels([partial])["openai/gpt-5.4-nano"].free).toBe(false)
+  })
+
   test("非数组输入返回空对象", () => {
     expect(configModels(null)).toEqual({})
     expect(configModels(undefined)).toEqual({})
@@ -197,6 +206,12 @@ describe("runtimeModels", () => {
     expect(models["openai/gpt-5.4-nano"].free).toBe(false)
     expect(models["acme/free-chat"].cost.input).toBe(0)
     expect(models["acme/free-chat"].free).toBe(false)
+  })
+
+  test("运行时 pricing 只有 currency 时 free 为 false，与 config 一致", () => {
+    const currencyOnly = { ...nano, pricing: { currency: "pollen" } }
+    const models = runtimeModels([currencyOnly], PROVIDER, BASE_URL)
+    expect(models["openai/gpt-5.4-nano"].free).toBe(false)
   })
 
   test("运行时零计价模型 free 为 true，与 config 一致", () => {

@@ -2,6 +2,14 @@
 
 One entry per version, newest first.
 
+## 0.4.0-beta.2 - 2026-12-09
+
+Fix: a model whose pricing object carries only `currency: "pollen"` and no token
+price fields (12 of 307 chat models on 2026-12-09) was wrongly badged free, because
+missing price fields were treated as zero. Missing prices now read as unknown and
+keep `free: false`; only explicit zero input, output and cache-read prices badge a
+model free.
+
 ## 0.4.0-beta.1 - 2026-12-09
 
 Test release for the 0.4.0 line, published under the `beta` dist-tag. Install with

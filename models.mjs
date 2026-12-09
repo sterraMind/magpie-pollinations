@@ -78,14 +78,16 @@ function isToolCall(model) {
 
 /**
  * 对用户来说，「免费」应该表示「调用它不消耗 Pollen」。
- * 因此只看 pricing：文本输入、文本输出、缓存读三项计价全部为 0 才算免费，
- * 任一项非 0 都说明会扣 Pollen，置 free:false。
+ * 只有 pricing 里文本输入、文本输出、缓存读三项计价都明确写成 0 才算免费；
+ * 任一项非 0 说明会扣 Pollen，置 free:false。
  * paid_only 不参与判定：它只说明能否用 Quest 余额支付，与是否消耗 Pollen 无关。
- * 没有 pricing 对象（连计价字段都缺失）时置 free:false，因为我们无法断定它是零计价。
+ * pricing 对象缺失、或只有 currency 没有任何计价字段（上游没有给出价格），
+ * 一律置 free:false，因为无法断定它是零计价。
  */
 function isFree(model) {
   const p = model && typeof model.pricing === "object" && model.pricing !== null ? model.pricing : null
   if (!p) return false
+  if (p.promptTextTokens === undefined || p.completionTextTokens === undefined) return false
   const cost = toCost(p)
   return cost.input === 0 && cost.output === 0 && cost.cache_read === 0
 }
